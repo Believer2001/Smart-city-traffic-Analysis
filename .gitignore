@@ -1,0 +1,59 @@
+# --- Environnement Virtuel ---
+# C'est ce qui bloquera les milliers de fichiers dans Lib/site-packages
+Lib/
+Scripts/
+include/
+pyvenv.cfg
+ENV/
+env/
+venv/
+[ENV]/
+
+# --- Python & Compilation ---
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# --- Big Data & Logs (Spark/Kafka) ---
+*.log
+logs/
+checkpoint/
+derby.log
+metastore_db/
+spark-warehouse/
+.spark-stubs/
+
+# --- IDEs & OS ---
+.vscode/
+.idea/
+.project
+.pydevproject
+.settings/
+*.swp
+.DS_Store
+Thumbs.db
+
+# --- Secrets & Config locale ---
+.env
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+# Fichiers compressés et archives lourdes
+*.tar
+*.zip
+*.gz

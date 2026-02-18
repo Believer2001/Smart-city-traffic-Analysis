@@ -1,0 +1,257 @@
+services:
+  ## --- Ingestion de données (Kafka) ---
+  broker:
+    image: apache/kafka:latest
+    container_name: broker-kafka-smart-city
+    hostname: broker
+    ports:
+      - "9092:9092"
+      - "9094:9094"
+    env_file:
+      - ./kafka.env 
+    networks:
+      - smart-city-net 
+
+  ## --- Data Lake (Hadoop HDFS & YARN) ---
+  namenode:
+    image: apache/hadoop:3.3.6
+    hostname: namenode
+    container_name: namenode
+    command: ["hdfs", "namenode"]
+    ports:
+      - "9870:9870"
+      - "8020:8020"
+    env_file:
+      - ./hadoop.env
+    environment:
+      ENSURE_NAMENODE_DIR: "/tmp/hadoop-root/dfs/name"
+    volumes:
+      - ./volumes/namenode:/data
+    networks:
+      - smart-city-net 
+
+  datanode1:
+    image: apache/hadoop:3.3.6
+    hostname: datanode1
+    container_name: datanode1
+    command: >
+     sh -c "rm -rf /tmp/hadoop-hadoop/dfs/data/* && 
+     hdfs datanode"
+
+    ports:
+      - "9865:9864"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - smart-city-net 
+    
+  datanode2:
+    image: apache/hadoop:3.3.6
+    hostname: datanode2
+    container_name: datanode2
+    command: >
+     sh -c "rm -rf /tmp/hadoop-hadoop/dfs/data/* && 
+     hdfs datanode"
+    ports:
+      - "9866:9864"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - smart-city-net 
+  
+  datanode3:
+    image: apache/hadoop:3.3.6
+    hostname: datanode3
+    container_name: datanode3
+    command: >
+     sh -c "rm -rf /tmp/hadoop-hadoop/dfs/data/* && 
+     hdfs datanode"
+    ports:
+      - "9867:9864"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - smart-city-net 
+
+  resourcemanager:
+    image: apache/hadoop:3.3.6
+    hostname: resourcemanager
+    container_name: resourcemanager
+    command: ["yarn", "resourcemanager"]
+    ports:
+      - "8088:8088"
+    env_file:
+      - ./hadoop.env
+    volumes:
+      - ./test.sh:/opt/test.sh
+    networks:
+      - smart-city-net 
+
+  nodemanager:
+    image: apache/hadoop:3.3.6
+    container_name: nodemanager
+    command: ["yarn", "nodemanager"]
+    env_file:
+      - ./hadoop.env
+    networks:
+      - smart-city-net 
+
+  ## --- Processing (Spark Standalone) ---
+  spark-master:
+    image: spark:latest
+    hostname: spark-master
+    container_name: spark-master-smart-city
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master",
+              "--host", "spark-master", "--port", "7077", "--webui-port", "8080"]
+    ports:
+      - "7077:7077"
+      - "8080:8080"
+    depends_on:
+      - namenode
+    networks:
+      - smart-city-net
+
+  spark-worker-1:
+    image: spark:latest
+    hostname: spark-worker-1
+    container_name: spark-worker-1-smart-city
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077"]
+    depends_on:
+      - spark-master
+    networks:
+      - smart-city-net
+
+  spark-worker-2:
+    image: spark:latest
+    hostname: spark-worker-2
+    container_name: spark-worker-2-smart-city
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077"]
+    depends_on:
+      - spark-master
+    networks:
+      - smart-city-net 
+
+  spark-worker-3:
+    image: spark:latest
+    hostname: spark-worker-3
+    container_name: spark-worker-3
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077"]
+    depends_on:
+      - spark-master
+    networks:
+      - smart-city-net 
+
+  ## --- Indexation & Visualisation ---
+  influxdb:
+    image: influxdb:1.8
+    container_name: influxdb
+    ports:
+      - "8086:8086"
+    networks:
+      - smart-city-net 
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - influxdb
+    networks:
+      - smart-city-net 
+
+
+## --- Orchestration (Apache Airflow) ---
+  airflow-db:
+    image: postgres:13
+    container_name: airflow-db
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    networks:
+      - smart-city-net
+
+  airflow-webserver:
+    image: apache/airflow:2.8.1 # Utilise une version fixe (pas slim) pour éviter les surprises
+    container_name: airflow-webserver
+    restart: always
+    depends_on:
+      - airflow-db
+    environment:
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-db/airflow
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      # Indispensable pour tes dépendances (Spark, Influx, etc.)
+      - _PIP_ADDITIONAL_REQUIREMENTS=apache-airflow-providers-apache-spark==4.1.1 influxdb-client kafka-python-ng pyspark==3.5.0 hdfs
+
+      - AIRFLOW__WEBSERVER__SECRET_KEY=ma_cle_secrete_fixe_12345
+    volumes:
+      - ./dags:/opt/airflow/dags
+    ports:
+      - "8085:8080"
+    command: >
+      bash -c "airflow db migrate && 
+               airflow users create --username admin --password admin --firstname admin --lastname admin --role Admin --email admin@example.com || true && 
+               airflow webserver"
+    networks:
+      - smart-city-net
+
+  airflow-scheduler:
+    image: apache/airflow:2.8.1
+    container_name: airflow-scheduler
+    restart: always
+    depends_on:
+      - airflow-webserver
+    environment:
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-db/airflow
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - _PIP_ADDITIONAL_REQUIREMENTS=apache-airflow-providers-apache-spark==4.1.1 influxdb-client kafka-python-ng pyspark==3.5.0 hdfs
+    volumes:
+      - ./dags:/opt/airflow/dags
+    command: scheduler
+    networks:
+      - smart-city-net
+
+  traffic-generator:
+    build:
+      context: ./ingestion  # Chemin vers le dossier contenant le Dockerfile
+    container_name: traffic-generator
+    restart: always
+    environment:
+      - KAFKA_SERVER=broker-kafka-smart-city:9092
+      - TOPIC_NAME=traffic-events
+    depends_on:
+      - broker  # Nom de ton service Kafka dans le compose
+    networks:
+      - smart-city-net # Assure-toi qu'il est sur le même réseau que le broker
+  
+  
+  traffic-streaming:
+    build:
+      context: ./processing/Kafka-streams/              # Chemin vers le dossier contenant le Dockerfile
+      dockerfile: Dockerfile  # Nom du fichier Dockerfile
+    container_name: traffic-streaming-processor
+    restart: always
+    environment:
+      - KAFKA_BOOTSTRAP_SERVERS=broker:9092
+      - INFLUXDB_URL=http://influxdb:8086
+      - KAFKA_STREAMS_STATE_DIR=/tmp/kafka-streams
+   # volumes:
+   #   - ./kafka-streams-data:/var/lib/kafka-streams # Pour ne pas perdre le State Store
+    depends_on:
+      - broker
+      - influxdb
+    networks:
+      - smart-city-net
+
+
+networks:
+  smart-city-net:
+    driver: bridge

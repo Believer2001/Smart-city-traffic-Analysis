@@ -1,0 +1,9 @@
+influxdb-client
+requests
+kafka
+kafka-python-ng
+pyspark==3.5.0
+kafka-python 
+hdfs
+apache-airflow-providers-apache-spark==4.1.1
+
